@@ -12,7 +12,7 @@ import os
 import sys
 import tempfile
 from pathlib import Path
-from typing import Iterator, Mapping
+from typing import Iterator, Mapping, Sequence
 
 from incident_engine import (
     AnalysisConfig,
@@ -51,16 +51,31 @@ def parser() -> argparse.ArgumentParser:
     return command
 
 
-def read_csv(path: Path) -> Iterator[Mapping]:
+def read_csv(path: Path, *, source_lines: list[int] | None = None) -> Iterator[Mapping]:
     with path.open("r", encoding="utf-8-sig", newline="") as stream:
-        reader = csv.DictReader(stream)
-        if reader.fieldnames is None:
+        reader = csv.reader(stream)
+        columns = next(reader, None)
+        if columns is None:
             raise ValueError("CSV is empty or has no header")
-        if "service" not in reader.fieldnames or "latency_ms" not in reader.fieldnames:
+        if "service" not in columns or "latency_ms" not in columns:
             raise ValueError("CSV requires service and latency_ms columns")
-        if len(reader.fieldnames) != len(set(reader.fieldnames)):
+        if len(columns) != len(set(columns)):
             raise ValueError("CSV contains duplicate column names")
-        yield from reader
+        while True:
+            start_line = reader.line_num + 1
+            values = next(reader, None)
+            if values is None:
+                break
+            if not values:
+                continue
+            if source_lines is not None:
+                source_lines.append(start_line)
+            row = dict(zip(columns, values))
+            if len(values) < len(columns):
+                row.update(dict.fromkeys(columns[len(values):]))
+            elif len(values) > len(columns):
+                row[None] = values[len(columns):]
+            yield row
 
 
 def reject_nonstandard_json_number(token: str) -> None:
@@ -97,16 +112,21 @@ def read_jsonl(path: Path) -> Iterator[Mapping]:
             yield value
 
 
-def read_input(path: Path, input_format: str) -> Iterator[Mapping]:
+def read_input(
+    path: Path, input_format: str, *, source_lines: list[int] | None = None,
+) -> Iterator[Mapping]:
     if input_format == "csv":
-        yield from read_csv(path)
+        yield from read_csv(path, source_lines=source_lines)
     elif input_format == "jsonl":
         yield from read_jsonl(path)
     else:
         raise ValueError("unsupported input format")
 
 
-def render(report, output_format: str, input_path: Path, input_format: str = "csv") -> str:
+def render(
+    report, output_format: str, input_path: Path, input_format: str = "csv",
+    *, source_lines: Sequence[int] | None = None,
+) -> str:
     if output_format == "json":
         return json.dumps(report.as_dict(), indent=2, ensure_ascii=False) + "\n"
     if output_format == "summary":
@@ -115,7 +135,8 @@ def render(report, output_format: str, input_path: Path, input_format: str = "cs
         return render_markdown(report)
     if output_format == "sarif":
         return json.dumps(render_sarif(report, input_path.name,
-                                            line_offset=1 if input_format == "csv" else 0),
+                                            line_offset=1 if input_format == "csv" else 0,
+                                            source_lines=source_lines),
                           indent=2, ensure_ascii=False) + "\n"
     raise ValueError("unsupported output format")
 
@@ -165,8 +186,10 @@ def run(argv: list[str] | None = None) -> int:
             raise ValueError("input must be an existing regular file")
         if args.input.stat().st_size > MAX_INPUT_BYTES:
             raise ValueError("input exceeds the 20 MiB safety limit")
-        report = analyze_incidents(read_input(args.input, args.input_format), config)
-        content = render(report, args.format, args.input, args.input_format)
+        source_lines = [] if args.format == "sarif" and args.input_format == "csv" else None
+        rows = read_input(args.input, args.input_format, source_lines=source_lines)
+        report = analyze_incidents(rows, config)
+        content = render(report, args.format, args.input, args.input_format, source_lines=source_lines)
         if args.output:
             safe_write(args.output, content, args.input)
         else:

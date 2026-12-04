@@ -58,6 +58,8 @@ python incident_cli.py examples/latencies.csv --fail-on critical
 python incident_cli.py events.jsonl --input-format jsonl --cooldown-seconds 60
 ```
 
+O SARIF aponta para a primeira linha física de cada registro CSV, mesmo quando o arquivo tem linhas vazias ou campos entre aspas que ocupam várias linhas. O número do registro no JSON continua independente da formatação do CSV.
+
 Os dados podem conter `service,latency_ms,timestamp,request_id`. As duas primeiras
 colunas são obrigatórias. `timestamp` é ISO 8601 com fuso horário e é opcional.
 Para JSONL, cada linha deve ser um objeto com os mesmos campos. Linhas inválidas
