@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from math import ceil, floor, isfinite
 from statistics import mean, median, pstdev
-from typing import Iterable, Mapping
+from typing import Iterable, Mapping, Sequence
 
 
 @dataclass(frozen=True)
@@ -362,12 +362,17 @@ def render_markdown(report: AnalysisReport) -> str:
     return "\n".join(lines) + "\n"
 
 
-def render_sarif(report: AnalysisReport, artifact: str, line_offset: int = 1) -> dict:
+def render_sarif(
+    report: AnalysisReport, artifact: str, line_offset: int = 1,
+    *, source_lines: Sequence[int] | None = None,
+) -> dict:
     """SARIF 2.1.0 annotations point to original CSV or JSONL rows."""
     if line_offset not in (0, 1):
         raise ValueError("line_offset must be 0 or 1")
     results = []
     for incident in report.incidents:
+        start_line = (source_lines[incident.row - 1] if source_lines is not None
+                      else incident.row + line_offset)
         results.append({
             "ruleId": "LATENCY-OUTLIER",
             "level": "error" if incident.severity == "critical" else "warning",
@@ -377,7 +382,7 @@ def render_sarif(report: AnalysisReport, artifact: str, line_offset: int = 1) ->
             )},
             "locations": [{"physicalLocation": {
                 "artifactLocation": {"uri": artifact},
-                "region": {"startLine": incident.row + line_offset},
+                "region": {"startLine": start_line},
             }}],
             "partialFingerprints": {"incidentId": incident.id},
         })

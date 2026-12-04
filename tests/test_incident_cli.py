@@ -69,6 +69,24 @@ class IncidentCliTests(unittest.TestCase):
         self.assertEqual(finding["ruleId"], "LATENCY-OUTLIER")
         self.assertEqual(finding["locations"][0]["physicalLocation"]["region"]["startLine"], 8)
 
+    def test_sarif_points_to_start_of_csv_record_with_multiline_fields(self):
+        content = (
+            'service,latency_ms,note\n'
+            'api,100,"some\ncontext"\n'
+            '\n'
+            + 'api,100,baseline\n' * 5
+            + 'api,1000,"incident\ncontext"\n'
+        )
+        self.input.write_bytes(content.replace("\n", "\r\n").encode("utf-8"))
+        result = self.invoke("--format", "sarif")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        finding, = json.loads(result.stdout)["runs"][0]["results"]
+        region = finding["locations"][0]["physicalLocation"]["region"]
+        self.assertEqual(region["startLine"], 10)
+        plain = self.invoke()
+        self.assertEqual(plain.returncode, 0, plain.stderr)
+        self.assertEqual(json.loads(plain.stdout)["incidents"][0]["row"], 7)
+
     def test_critical_threshold_sets_exit_three(self):
         result = self.invoke("--fail-on", "critical")
         self.assertEqual(result.returncode, 3)
