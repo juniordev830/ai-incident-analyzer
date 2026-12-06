@@ -134,7 +134,10 @@ def parse_timestamp(raw: object) -> datetime | None:
         raise ValueError("invalid_timestamp") from exc
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("timestamp_requires_timezone")
-    return value.astimezone(timezone.utc)
+    try:
+        return value.astimezone(timezone.utc)
+    except OverflowError as exc:
+        raise ValueError("invalid_timestamp") from exc
 
 
 def parse_event(row: Mapping, number: int) -> Event:
