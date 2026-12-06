@@ -50,6 +50,40 @@ class IncidentCliTests(unittest.TestCase):
         self.assertEqual(report["rejected_rows"], 0)
         self.assertEqual(report["schema_version"], 1)
 
+    def assert_invalid_utc_timestamp(self, *args):
+        result = self.invoke(*args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["accepted_rows"], 2)
+        self.assertEqual(report["rejections"], [{"row": 2, "reason": "invalid_timestamp"}])
+        strict = self.invoke(*args, "--strict")
+        self.assertEqual(strict.returncode, 2, strict.stderr)
+        self.assertIn("row 2: invalid_timestamp", strict.stderr)
+        self.assertEqual(strict.stdout, "")
+
+    def test_csv_timestamp_above_utc_range_rejects_only_its_row(self):
+        self.input.write_text(
+            "service,latency_ms,timestamp\n"
+            "api,100,2026-01-01T12:00:00Z\n"
+            "api,150,9999-12-31T23:50:00-01:00\n"
+            "api,110,9999-12-31T23:50:00+00:00\n",
+            encoding="utf-8",
+        )
+        self.assert_invalid_utc_timestamp()
+
+    def test_jsonl_timestamp_below_utc_range_rejects_only_its_row(self):
+        timestamps = [
+            "2026-01-01T12:00:00Z",
+            "0001-01-01T00:10:00+01:00",
+            "0001-01-01T00:10:00+00:00",
+        ]
+        self.input.write_text(
+            "".join(json.dumps({"service": "api", "latency_ms": 100, "timestamp": timestamp})
+                    + "\n" for timestamp in timestamps),
+            encoding="utf-8",
+        )
+        self.assert_invalid_utc_timestamp("--input-format", "jsonl")
+
     def test_summary_format_is_human_readable(self):
         result = self.invoke("--format", "summary")
         self.assertEqual(result.returncode, 0)
