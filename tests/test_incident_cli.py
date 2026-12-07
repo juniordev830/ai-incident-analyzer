@@ -95,6 +95,27 @@ class IncidentCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertIn("| Service | Samples |", result.stdout)
 
+    def test_markdown_summarizes_both_severities(self):
+        self.input.write_text(
+            "service,latency_ms\n"
+            + "checkout,100\n" * 6 + "checkout,104\n"
+            + "catalog,100\n" * 6 + "catalog,108\n",
+            encoding="utf-8",
+        )
+        result = self.invoke("--format", "markdown")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        counts = json.loads(self.invoke().stdout)["severity_counts"]
+        self.assertEqual(counts, {"critical": 1, "warning": 1})
+        self.assertIn("Critical: **1**; warning: **1**.", result.stdout)
+        self.assertIn("| critical | catalog |", result.stdout)
+        self.assertIn("| warning | checkout |", result.stdout)
+
+    def test_markdown_summary_shows_zero_severity_counts(self):
+        self.input.write_text(sample_csv([100] * 7), encoding="utf-8")
+        result = self.invoke("--format", "markdown")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Critical: **0**; warning: **0**.", result.stdout)
+
     def test_sarif_format_has_row_location(self):
         result = self.invoke("--format", "sarif")
         self.assertEqual(result.returncode, 0)

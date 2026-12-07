@@ -337,11 +337,13 @@ def render_summary(report: AnalysisReport) -> str:
 
 
 def render_markdown(report: AnalysisReport) -> str:
+    counts = report.severity_counts()
     lines = [
         "# Latency incident analysis",
         "",
         f"Accepted rows: **{report.accepted}**; rejected rows: **{len(report.rejected)}**.",
         f"Detected incidents: **{len(report.incidents)}**; suppressed: **{report.suppressed}**.",
+        f"Critical: **{counts['critical']}**; warning: **{counts['warning']}**.",
         "",
         "| Service | Samples | P95 (ms) | Incidents |",
         "| --- | ---: | ---: | ---: |",
