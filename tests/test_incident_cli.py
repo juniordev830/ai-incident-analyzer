@@ -143,6 +143,13 @@ class IncidentCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual(json.loads(result.stdout)["accepted_rows"], 0)
 
+    def test_service_filter_trims_surrounding_spaces(self):
+        result = self.invoke("--service", " api ", "--service", " db ")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["accepted_rows"], 7)
+        self.assertEqual(set(report["services"]), {"api"})
+
     def test_multiple_service_filters_are_supported(self):
         result = self.invoke("--service", "api", "--service", "db")
         self.assertEqual(json.loads(result.stdout)["accepted_rows"], 7)

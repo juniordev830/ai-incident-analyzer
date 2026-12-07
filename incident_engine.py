@@ -253,7 +253,7 @@ def analyze_incidents(rows: Iterable[Mapping], config: AnalysisConfig | None = N
     config.validate()
     report = AnalysisReport(config=config)
     grouped: dict[str, list[Event]] = defaultdict(list)
-    allowed = set(config.services)
+    allowed = {service.strip() for service in config.services}
     for number, row in enumerate(rows, 1):
         if number > config.max_rows:
             raise ValueError("maximum input row count exceeded")
