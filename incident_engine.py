@@ -92,6 +92,7 @@ class AnalysisReport:
     suppressed: int = 0
     services: dict[str, dict] = field(default_factory=dict)
     input_rows: int = 0
+    filtered_rows: int = 0
 
     def as_dict(self) -> dict:
         return {
@@ -99,6 +100,7 @@ class AnalysisReport:
             "configuration": asdict(self.config),
             "input_rows": self.input_rows,
             "accepted_rows": self.accepted,
+            "filtered_rows": self.filtered_rows,
             "rejected_rows": len(self.rejected),
             "rejection_reasons": dict(sorted(Counter(
                 item.reason for item in self.rejected).items())),
@@ -266,6 +268,7 @@ def analyze_incidents(rows: Iterable[Mapping], config: AnalysisConfig | None = N
                 raise ValueError(f"row {number}: {exc}") from exc
             continue
         if allowed and event.service not in allowed:
+            report.filtered_rows += 1
             continue
         report.accepted += 1
         grouped[event.service].append(event)
@@ -319,7 +322,8 @@ def render_summary(report: AnalysisReport) -> str:
     counts = report.severity_counts()
     lines = [
         "Latency incident analysis",
-        f"Input: {report.input_rows} | Accepted: {report.accepted} | Rejected: {len(report.rejected)}",
+        f"Input: {report.input_rows} | Accepted: {report.accepted} | Rejected: {len(report.rejected)}"
+        f" | Filtered: {report.filtered_rows}",
         f"Incidents: {len(report.incidents)} | Critical: {counts['critical']} | Warning: {counts['warning']}",
         f"Suppressed by cooldown: {report.suppressed}",
     ]
@@ -341,7 +345,8 @@ def render_markdown(report: AnalysisReport) -> str:
     lines = [
         "# Latency incident analysis",
         "",
-        f"Accepted rows: **{report.accepted}**; rejected rows: **{len(report.rejected)}**.",
+        f"Accepted rows: **{report.accepted}**; rejected rows: **{len(report.rejected)}**"
+        f"; filtered rows: **{report.filtered_rows}**.",
         f"Detected incidents: **{len(report.incidents)}**; suppressed: **{report.suppressed}**.",
         f"Critical: **{counts['critical']}**; warning: **{counts['warning']}**.",
         "",
