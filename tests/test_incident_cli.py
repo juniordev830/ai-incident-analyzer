@@ -90,6 +90,35 @@ class IncidentCliTests(unittest.TestCase):
         self.assertIn("Latency incident analysis", result.stdout)
         self.assertIn("Critical: 1", result.stdout)
 
+    def test_reports_account_for_valid_rows_excluded_by_service_filter(self):
+        self.input.write_text(
+            "service,latency_ms\n"
+            "widget-blue,6\nwidget-violet,7\nwidget-violet,invalid\n",
+            encoding="utf-8",
+        )
+        options = ("--service", "widget-blue")
+        result = self.invoke(*options)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["input_rows"], 3)
+        self.assertEqual(report["accepted_rows"], 1)
+        self.assertEqual(report["rejected_rows"], 1)
+        self.assertEqual(report["filtered_rows"], 1)
+        self.assertEqual(report["rejections"][0]["row"], 3)
+        self.assertNotIn("widget-violet", report["services"])
+
+        for output_format, expected in (
+            ("summary", "Filtered: 1"),
+            ("markdown", "filtered rows: **1**."),
+        ):
+            with self.subTest(output_format=output_format):
+                result = self.invoke(*options, "--format", output_format)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(expected, result.stdout)
+
+        result = self.invoke()
+        self.assertEqual(json.loads(result.stdout)["filtered_rows"], 0)
+
     def test_markdown_format_has_tables(self):
         result = self.invoke("--format", "markdown")
         self.assertEqual(result.returncode, 0)

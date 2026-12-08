@@ -76,9 +76,13 @@ Os métodos disponíveis são desvio absoluto mediano (`mad`), desvio-padrão
 que dados muito antigos dominem a referência. O cooldown reduz
 alertas repetidos de um mesmo serviço, sem descartar amostras do histórico.
 
-O relatório contém contagens de entradas aceitas e rejeitadas, percentis P50,
+O relatório contém contagens de entradas aceitas, rejeitadas e excluídas pelo filtro de serviço, percentis P50,
 P95 e P99, tendência entre metades do fluxo, incidentes com IDs estáveis,
 pontuação, severidade e localização no arquivo para integração SARIF.
+
+O campo `filtered_rows` no JSON conta apenas linhas válidas excluídas por
+`--service`. O mesmo valor aparece no resumo de terminal e no Markdown.
+Linhas inválidas são contabilizadas como rejeitadas, mesmo com o filtro ativo.
 
 **Códigos de saída:** `0` = processamento válido sem violar a política;
 `2` = entrada ou configuração inválida; `3` = incidente igual ou superior
