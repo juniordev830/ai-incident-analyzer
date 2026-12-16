@@ -10,12 +10,43 @@ Detector estatístico de anomalias de latência a partir de CSV de logs (`servic
 
 ## Como executar
 
+Use Python 3.12, a versão validada no CI. Os dois comandos usam apenas a
+biblioteca padrão e processam arquivos locais.
+
 ```bash
 python analyzer.py examples/latencies.csv
 python analyzer.py examples/latencies.csv --threshold 2.3
 ```
 
 Use `--threshold` para definir o escore z mínimo. O padrão é 2,5 e o valor deve ser positivo e finito. Ajustar o limiar altera a sensibilidade e deve ser validado com dados representativos.
+
+### Primeiro diagnóstico com dados fictícios
+
+O CSV de exemplo tem oito medições de um serviço fictício: sete próximas a
+100 ms e uma de 1.000 ms. Execute:
+
+```bash
+python incident_cli.py examples/latencies.csv --format summary
+```
+
+O resumo deve mostrar `Accepted: 8`, `Rejected: 0` e `Critical: 1`. A
+linha `[CRITICAL]` aponta a oitava medição (o cabeçalho não é um registro
+de dados). Por padrão, o comando sai com código 0: ele relata o incidente,
+mas não trata sua presença como falha de uma política.
+
+Para transformar o mesmo diagnóstico num controle automatizado de latência,
+rode o comando abaixo. No exemplo, o código esperado é 3, e o resumo
+continua disponível. O código 2 indicaria erro de entrada ou configuração,
+não um incidente detectado.
+
+```bash
+status=0
+python incident_cli.py examples/latencies.csv --format summary --fail-on critical || status=$?
+printf 'Código de saída: %s\n' "$status"
+```
+
+Use somente dados sintéticos nesse exercício. O limiar e a classificação do
+exemplo não definem uma política adequada para serviços reais.
 
 ## Testes
 
