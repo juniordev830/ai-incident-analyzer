@@ -19,7 +19,9 @@ flowchart TD
     D("Seleção de formato<br/>render em incident_cli.py")
     E("Terminal ou arquivo solicitado<br/>JSON, resumo, Markdown ou SARIF")
     A -->|"alimenta"| B
-    B -->|"envia eventos ao"| C
+    %% import-map:start
+    B -->|"importa"| C
+    %% import-map:end
     C -->|"devolve análise para"| D
     D -->|"emite"| E
   end
@@ -29,6 +31,14 @@ flowchart TD
   class E output
   style MAPA fill:#e4e8fb,stroke:#9b8cba,color:#232642
 ```
+
+As setas **importa** são geradas a partir dos imports Python locais. Para
+atualizá-las, execute `python tools/update_architecture.py`; com `--check`,
+o comando verifica o mapa sem gravar. O GitHub Actions verifica divergências
+nos PRs. Se uma mudança na `main` gerar um novo mapa, o workflow disponibiliza
+o patch e tenta abrir um PR separado, sem alterar diretamente a `main`.
+O restante do diagrama é mantido manualmente.
+
 
 ## Estado
 
