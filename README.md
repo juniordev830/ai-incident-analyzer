@@ -4,6 +4,32 @@
 
 Detector estatístico de anomalias de latência a partir de CSV de logs (`service,latency_ms`), com baseline por serviço e escore z. **Este MVP usa estatística descritiva, não modelo de IA treinado**.
 
+## Mapa da arquitetura
+
+<!-- mapa-arquitetura: referencia-2026-12-17 -->
+
+A [CLI avançada](incident_cli.py) analisa registros locais com métodos estatísticos, sem modelo treinado. O [comando original](analyzer.py) permanece independente.
+
+```mermaid
+flowchart TD
+  subgraph MAPA["Fluxo do projeto"]
+    A("Latências em CSV ou JSONL<br/>examples/latencies.csv")
+    B("CLI avançada e leitura<br/>incident_cli.py")
+    C("Validação, baseline e incidentes<br/>incident_engine.py")
+    D("Seleção de formato<br/>render em incident_cli.py")
+    E("Terminal ou arquivo solicitado<br/>JSON, resumo, Markdown ou SARIF")
+    A -->|"alimenta"| B
+    B -->|"envia eventos ao"| C
+    C -->|"devolve análise para"| D
+    D -->|"emite"| E
+  end
+  classDef card fill:#f1f3ff,stroke:#8b80ad,color:#222440
+  classDef output fill:#e6f4ea,stroke:#82a993,color:#20362b
+  class A,B,C,D card
+  class E output
+  style MAPA fill:#e4e8fb,stroke:#9b8cba,color:#232642
+```
+
 ## Estado
 
 **MVP funcional / projeto inicial de portfólio.** Implementa o núcleo descrito abaixo, mas não é produto pronto para produção.
