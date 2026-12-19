@@ -35,7 +35,8 @@ flowchart TD
 As setas **importa** são geradas a partir dos imports Python locais. Para
 atualizá-las, execute `python tools/update_architecture.py`; com `--check`,
 o comando verifica o mapa sem gravar. O GitHub Actions verifica divergências
-nos PRs. Se uma mudança na `main` gerar um novo mapa, o workflow disponibiliza
+nos PRs. Na `main`, todo push confere o mapa para não perder uma atualização
+quando um commit posterior não altera código. Se houver diferença, disponibiliza
 o patch e tenta abrir um PR separado, sem alterar diretamente a `main`.
 O restante do diagrama é mantido manualmente.
 

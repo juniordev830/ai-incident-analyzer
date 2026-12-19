@@ -7,13 +7,10 @@ on:
       - tools/update_architecture.py
       - tests/test_architecture_map.py
       - .github/workflows/architecture-map.yml
+  # A later push can supersede an unfinished refresh even when it only
+  # changes metadata. Check every main push; skip patch and PR on no diff.
   push:
     branches: [main]
-    paths:
-      - '*.py'
-      - README.md
-      - tools/update_architecture.py
-      - .github/workflows/architecture-map.yml
   workflow_dispatch:
 
 permissions:
