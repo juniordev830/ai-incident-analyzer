@@ -23,7 +23,7 @@ def analyze(rows: list[dict], threshold: float = 2.5, min_samples: int = 6) -> l
         service = row.get('service', 'unknown')
         if not isinstance(service, str) or not service.strip() or len(service.strip()) > 100:
             continue
-        if any(ord(character) < 32 or ord(character) == 127 for character in service):
+        if any(ord(character) < 32 or 127 <= ord(character) <= 159 or 0xD800 <= ord(character) <= 0xDFFF for character in service):
             continue
         if math.isfinite(value) and value >= 0: valid.append((service.strip(), value))
     by_service = {}

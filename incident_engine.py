@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from hashlib import sha256
 from math import ceil, floor, isfinite
-from statistics import mean, median, pstdev
+from statistics import mean, pstdev
 from typing import Iterable, Mapping, Sequence
 
 
@@ -47,7 +47,7 @@ class AnalysisConfig:
             raise ValueError("max_rows out of range")
         if not isinstance(self.services, tuple):
             raise ValueError("services must be a tuple")
-        if any(not isinstance(service, str) or not service.strip()
+        if any(not isinstance(service, str) or not service.strip() or unsafe_text(service)
                for service in self.services):
             raise ValueError("service filters must be nonempty strings")
         if not isinstance(self.strict, bool):
@@ -142,13 +142,18 @@ def parse_timestamp(raw: object) -> datetime | None:
         raise ValueError("invalid_timestamp") from exc
 
 
+def unsafe_text(value: str) -> bool:
+    return any(ord(c) < 32 or 127 <= ord(c) <= 159 or 0xD800 <= ord(c) <= 0xDFFF
+               for c in value)
+
+
 def parse_event(row: Mapping, number: int) -> Event:
     if not isinstance(row, Mapping):
         raise ValueError("invalid_row")
     service = row.get("service")
     if not isinstance(service, str) or not service.strip():
         raise ValueError("missing_service")
-    if any(ord(character) < 32 or ord(character) == 127 for character in service):
+    if unsafe_text(service):
         raise ValueError("invalid_service")
     service = service.strip()
     if len(service) > 100:
@@ -167,7 +172,7 @@ def parse_event(row: Mapping, number: int) -> Event:
     if request_id is not None:
         if not isinstance(request_id, str) or len(request_id) > 128:
             raise ValueError("invalid_request_id")
-        if any(ord(character) < 32 or ord(character) == 127 for character in request_id):
+        if unsafe_text(request_id):
             raise ValueError("invalid_request_id")
         request_id = request_id.strip() or None
     return Event(number, service, latency, timestamp, request_id)
@@ -194,10 +199,10 @@ def baseline(values: Iterable[float], method: str) -> tuple[float, float]:
         center = mean(sample)
         scale = pstdev(sample)
     elif method == "mad":
-        center = median(sample)
-        scale = 1.4826 * median(abs(value - center) for value in sample)
+        center = quantile(sample, 0.5)
+        scale = 1.4826 * quantile((abs(value - center) for value in sample), 0.5)
     elif method == "iqr":
-        center = median(sample)
+        center = quantile(sample, 0.5)
         scale = (quantile(sample, 0.75) - quantile(sample, 0.25)) / 1.349
     else:
         raise ValueError("unknown baseline method")
@@ -210,7 +215,10 @@ def baseline(values: Iterable[float], method: str) -> tuple[float, float]:
 def score_latency(value: float, center: float, scale: float) -> float:
     if not all(isfinite(v) for v in (value, center, scale)) or scale <= 0:
         raise ValueError("invalid score inputs")
-    return (value - center) / scale
+    score = (value - center) / scale
+    if not isfinite(score):
+        raise ValueError("score exceeds finite numeric range")
+    return score
 
 
 def incident_identifier(event: Event, method: str) -> str:
@@ -233,7 +241,7 @@ def service_summary(events: list[Event], incidents: list[Incident]) -> dict:
     return {
         "samples": len(latencies),
         "mean_ms": round(mean(latencies), 3),
-        "median_ms": round(median(latencies), 3),
+        "median_ms": round(quantile(latencies, 0.5), 3),
         "p50_ms": round(quantile(latencies, 0.50), 3),
         "p95_ms": round(quantile(latencies, 0.95), 3),
         "p99_ms": round(quantile(latencies, 0.99), 3),
