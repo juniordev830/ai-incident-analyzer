@@ -134,7 +134,7 @@ Os dados podem conter `service,latency_ms,timestamp,request_id`. As duas primeir
 colunas são obrigatórias. `timestamp` é ISO 8601 com fuso horário e é opcional.
 Para JSONL, cada linha deve ser um objeto com os mesmos campos. Linhas inválidas
 são contabilizadas por motivo sem imprimir o conteúdo sensível; `--strict`
-interrompe na primeira linha inválida.
+interrompe na primeira linha inválida. No CSV avançado, registros com número de campos diferente do cabeçalho são rejeitados como `invalid_row` (inclusive quando faltam campos opcionais); valores opcionais vazios continuam aceitos. Cabeçalhos com colunas vazias e erros estruturais de aspas encerram o processamento com código 2, sem substituir um relatório existente. Campos válidos entre aspas, incluindo multilinhas, mantêm a localização original no SARIF.
 
 O motor usa **somente amostras anteriores** à observação para construir a
 referência de latência de cada serviço. Para fluxos inteiramente datados,
