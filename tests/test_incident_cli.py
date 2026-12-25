@@ -258,6 +258,52 @@ class IncidentCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("duplicate column names", result.stderr)
 
+    def test_csv_rejects_wrong_width_without_losing_row_locations(self):
+        self.input.write_text(
+            "service,latency_ms,timestamp,request_id\n"
+            + "api,100,,\n" * 5
+            + "api,100,,extra,unexpected\n"
+            + "api,100\n"
+            + "api,1000,,\n",
+            encoding="utf-8",
+        )
+        report = json.loads(self.invoke().stdout)
+        self.assertEqual(report["accepted_rows"], 6)
+        self.assertEqual(report["rejected_rows"], 2)
+        self.assertEqual(report["rejections"], [
+            {"row": 6, "reason": "invalid_row"},
+            {"row": 7, "reason": "invalid_row"},
+        ])
+        self.assertEqual(report["incidents"][0]["row"], 8)
+        sarif = self.invoke("--format", "sarif")
+        finding, = json.loads(sarif.stdout)["runs"][0]["results"]
+        self.assertEqual(finding["locations"][0]["physicalLocation"]["region"]["startLine"], 9)
+        strict = self.invoke("--strict")
+        self.assertEqual(strict.returncode, 2)
+        self.assertIn("row 6: invalid_row", strict.stderr)
+        self.assertEqual(strict.stdout, "")
+
+    def test_csv_rejects_blank_header_column(self):
+        self.input.write_text("service,latency_ms,  \napi,10,example\n", encoding="utf-8")
+        result = self.invoke()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("empty column name", result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def test_csv_unterminated_quote_fails_without_replacing_report(self):
+        self.input.write_text(
+            "service,latency_ms,note\napi,100,example\napi,1000,\"unfinished",
+            encoding="utf-8",
+        )
+        destination = self.root / "existing.json"
+        destination.write_text("previous report", encoding="utf-8")
+        result = self.invoke("--output", str(destination))
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertNotIn("unfinished", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(destination.read_text(encoding="utf-8"), "previous report")
+
     def test_empty_csv_is_rejected(self):
         self.input.write_text("", encoding="utf-8")
         result = self.invoke()

@@ -51,14 +51,16 @@ def parser() -> argparse.ArgumentParser:
     return command
 
 
-def read_csv(path: Path, *, source_lines: list[int] | None = None) -> Iterator[Mapping]:
+def read_csv(path: Path, *, source_lines: list[int] | None = None) -> Iterator[Mapping | None]:
     with path.open("r", encoding="utf-8-sig", newline="") as stream:
-        reader = csv.reader(stream)
+        reader = csv.reader(stream, strict=True)
         columns = next(reader, None)
         if columns is None:
             raise ValueError("CSV is empty or has no header")
         if "service" not in columns or "latency_ms" not in columns:
             raise ValueError("CSV requires service and latency_ms columns")
+        if any(not column.strip() for column in columns):
+            raise ValueError("CSV header contains an empty column name")
         if len(columns) != len(set(columns)):
             raise ValueError("CSV contains duplicate column names")
         while True:
@@ -70,12 +72,10 @@ def read_csv(path: Path, *, source_lines: list[int] | None = None) -> Iterator[M
                 continue
             if source_lines is not None:
                 source_lines.append(start_line)
-            row = dict(zip(columns, values))
-            if len(values) < len(columns):
-                row.update(dict.fromkeys(columns[len(values):]))
-            elif len(values) > len(columns):
-                row[None] = values[len(columns):]
-            yield row
+            # Keep one entry per physical record for audit/SARIF mapping.
+            # Width mismatches are not recoverable by silently dropping columns
+            # or substituting missing timestamp/request fields.
+            yield dict(zip(columns, values)) if len(values) == len(columns) else None
 
 
 def reject_nonstandard_json_number(token: str) -> None:
@@ -114,7 +114,7 @@ def read_jsonl(path: Path) -> Iterator[Mapping]:
 
 def read_input(
     path: Path, input_format: str, *, source_lines: list[int] | None = None,
-) -> Iterator[Mapping]:
+) -> Iterator[Mapping | None]:
     if input_format == "csv":
         yield from read_csv(path, source_lines=source_lines)
     elif input_format == "jsonl":
