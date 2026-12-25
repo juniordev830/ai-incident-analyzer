@@ -15,7 +15,7 @@ flowchart TD
   subgraph MAPA["Fluxo do projeto"]
     A("Latências em CSV ou JSONL<br/>examples/latencies.csv")
     B("CLI avançada e leitura<br/>incident_cli.py")
-    C("Validação, baseline e incidentes<br/>incident_engine.py")
+    C("Validação, baseline finito e incidentes<br/>incident_engine.py")
     D("Seleção de formato<br/>render em incident_cli.py")
     E("Terminal ou arquivo solicitado<br/>JSON, resumo, Markdown ou SARIF")
     A -->|"alimenta"| B
@@ -95,7 +95,7 @@ O GitHub Actions executa os testes automaticamente em pushes e pull requests.
 
 ## Segurança e limitações
 
-Não recebe telemetria remota nem logs com PII. Z-score pode falhar com tendências, picos e distribuição assimétrica; precisa de janela temporal e validação antes de alertas reais.
+Não recebe telemetria remota. Use somente logs autorizados, sem PII; o aplicativo não anonimiza os campos. Z-score pode falhar com tendências, picos e distribuição assimétrica; precisa de janela temporal e validação antes de alertas reais.
 
 ## Evolução planejada
 
@@ -176,3 +176,30 @@ O detector legado agora valida os tipos dos registros, rejeita latências boolea
 ## Código e roteiro de estudo
 
 Como um grupo de amostras muito pequeno afeta a utilidade de um escore z? O [guia de engenharia reversa](docs/ENGENHARIA_REVERSA.md) reúne o mapa dos módulos e uma pergunta técnica baseada no projeto.
+
+## Integridade numérica e pacote fonte 0.1.0
+
+Medianas de latências não negativas são calculadas por interpolação sem somar
+dois valores extremos. Escores que ultrapassam o intervalo finito retornam
+erro (código 2), preservando o relatório anterior. JSON e SARIF não permitem
+NaN ou infinito. Controles C0/C1 e Unicode incompleto são rejeitados em nomes
+e identificadores. As saídas ainda podem identificar serviços, e Markdown não
+é uma garantia de sanitização HTML: use diretórios e renderizadores confiáveis.
+
+```bash
+python tools/package_source.py
+python tools/verify_source.py
+python tools/benchmark.py
+```
+
+O ZIP reproduzível inclui fontes, testes, documentação e exemplo existente,
+sem runtime, dados pessoais ou dependências instaladas. A verificação compara
+duas gerações e executa a suíte e ambos os comandos após extração independente,
+inclusive a política de severidade e a preservação da entrada. Para reverter,
+use o commit anterior em pasta separada. Não há licença autoral declarada;
+o pacote serve à validação privada pelo mantenedor, não à redistribuição comercial.
+
+Medição local Python 3.12, Linux, depois de uma rodada de aquecimento, mediana
+de três execuções do motor, sem I/O: 10 / 1.000 / 5.000 linhas sintéticas,
+respectivamente 0,066 / 6,971 / 35,760 ms. Não é SLA nem avaliação em produção.
+Veja [o histórico](CHANGELOG.md).

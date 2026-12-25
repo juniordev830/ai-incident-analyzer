@@ -128,7 +128,7 @@ def render(
     *, source_lines: Sequence[int] | None = None,
 ) -> str:
     if output_format == "json":
-        return json.dumps(report.as_dict(), indent=2, ensure_ascii=False) + "\n"
+        return json.dumps(report.as_dict(), indent=2, ensure_ascii=False, allow_nan=False) + "\n"
     if output_format == "summary":
         return render_summary(report)
     if output_format == "markdown":
@@ -137,7 +137,7 @@ def render(
         return json.dumps(render_sarif(report, input_path.name,
                                             line_offset=1 if input_format == "csv" else 0,
                                             source_lines=source_lines),
-                          indent=2, ensure_ascii=False) + "\n"
+                          indent=2, ensure_ascii=False, allow_nan=False) + "\n"
     raise ValueError("unsupported output format")
 
 
