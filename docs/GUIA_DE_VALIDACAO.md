@@ -24,6 +24,12 @@ Verificar a aceitação de 20 MiB exatos, rejeição de 20 MiB + 1, FIFOs
 (em sistemas compatíveis), links simbólicos, caminho ausente e UTF-8 inválido
 nos dois comandos, sem revelar nome de arquivo ou substituir relatório válido.
 
+A escrita de relatório é testada em `test_incident_cli.py`, com
+destinos especiais e aliases físicos, erros de E/S simulados e alteração
+concorrente detectada. Verifique que o relatório anterior não seja
+substituído nestes casos e que temporários sejam removidos. A verificação
+não garante exclusão mútua entre escritores.
+
 ## Próximo incremento fundamentado
 
 Adicionar janelas temporais e métricas de avaliação com amostras sintéticas antes de promover alertas como confiáveis.
