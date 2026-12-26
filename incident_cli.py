@@ -8,6 +8,7 @@ import argparse
 import csv
 import json
 import os
+import stat
 import sys
 import tempfile
 from pathlib import Path
@@ -140,13 +141,25 @@ def render(
     raise ValueError("unsupported output format")
 
 
+def output_snapshot(destination: Path) -> tuple | None:
+    """Allow a new path or an ordinary file with a single physical link."""
+    try:
+        info = destination.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError("output must be a regular file without symbolic or multiple physical links")
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
 def safe_write(destination: Path, content: str, input_path: Path) -> None:
-    if destination.resolve() == input_path.resolve():
-        raise ValueError("output must not overwrite the input file")
-    if not destination.parent.is_dir():
-        raise ValueError("output parent directory does not exist")
     temporary = None
     try:
+        if not destination.parent.is_dir():
+            raise ValueError("output parent directory does not exist")
+        original = output_snapshot(destination)
+        if destination.resolve() == input_path.resolve():
+            raise ValueError("output must not overwrite the input file")
         with tempfile.NamedTemporaryFile(
             mode="w",
             encoding="utf-8",
@@ -160,10 +173,18 @@ def safe_write(destination: Path, content: str, input_path: Path) -> None:
             stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
+        if output_snapshot(destination) != original:
+            raise ValueError("output changed during report preparation")
         temporary.replace(destination)
+        temporary = None
+    except OSError as exc:
+        raise ValueError("unable to write output report") from exc
     finally:
-        if temporary is not None and temporary.exists():
-            temporary.unlink()
+        if temporary is not None:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError as exc:
+                raise ValueError("unable to clean up temporary report") from exc
 
 
 def run(argv: list[str] | None = None) -> int:

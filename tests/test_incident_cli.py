@@ -1,11 +1,13 @@
 """End-to-end tests of the extended offline CLI and its output contracts."""
 import csv
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from incident_cli import read_csv, read_jsonl, safe_write
 
@@ -364,6 +366,71 @@ class IncidentCliTests(unittest.TestCase):
         result = self.invoke("--output", str(self.input))
         self.assertEqual(result.returncode, 2)
         self.assertEqual(self.input.read_text(), original)
+
+    @unittest.skipUnless(hasattr(os, "link"), "hard links unavailable")
+    def test_output_rejects_hard_link_to_input(self):
+        output = self.root / "report.json"
+        os.link(self.input, output)
+        before = self.input.read_bytes()
+        result = self.invoke("--output", str(output))
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertTrue(output.samefile(self.input))
+        self.assertEqual(output.read_bytes(), before)
+        self.assertEqual(list(self.root.glob(".incident-*.tmp")), [])
+
+    @unittest.skipUnless(hasattr(os, "symlink"), "symbolic links unavailable")
+    def test_output_rejects_symbolic_link_without_replacing_it(self):
+        target = self.root / "previous.json"
+        target.write_text("previous", encoding="utf-8")
+        output = self.root / "report.json"
+        output.symlink_to(target)
+        result = self.invoke("--output", str(output))
+        self.assertEqual(result.returncode, 2)
+        self.assertTrue(output.is_symlink())
+        self.assertEqual(target.read_text(), "previous")
+        self.assertEqual(list(self.root.glob(".incident-*.tmp")), [])
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO unavailable")
+    def test_output_rejects_fifo_without_removing_it(self):
+        output = self.root / "report.json"
+        os.mkfifo(output)
+        result = self.invoke("--output", str(output))
+        self.assertEqual(result.returncode, 2)
+        self.assertTrue(output.is_fifo())
+
+    def test_output_rejects_directory_without_disclosing_path(self):
+        output = self.root / "PRIVATE-FIXTURE"
+        output.mkdir()
+        result = self.invoke("--output", str(output))
+        self.assertEqual(result.returncode, 2)
+        self.assertTrue(output.is_dir())
+        self.assertNotIn("PRIVATE-FIXTURE", result.stderr)
+        self.assertEqual(list(self.root.glob(".incident-*.tmp")), [])
+
+    def test_output_preserves_detected_concurrent_change(self):
+        output = self.root / "report.json"
+        output.write_text("previous", encoding="utf-8")
+        real_fsync = os.fsync
+
+        def edit_during_flush(fd):
+            real_fsync(fd)
+            output.write_text("newer report", encoding="utf-8")
+
+        with patch("incident_cli.os.fsync", side_effect=edit_during_flush):
+            with self.assertRaisesRegex(ValueError, "output changed"):
+                safe_write(output, "replacement", self.input)
+        self.assertEqual(output.read_text(), "newer report")
+        self.assertEqual(list(self.root.glob(".incident-*.tmp")), [])
+
+    def test_output_error_omits_private_path_and_preserves_report(self):
+        output = self.root / "PRIVATE-FIXTURE"
+        output.write_text("previous", encoding="utf-8")
+        with patch("incident_cli.os.fsync", side_effect=OSError("PRIVATE-FIXTURE")):
+            with self.assertRaisesRegex(ValueError, "^unable to write output report$"):
+                safe_write(output, "replacement", self.input)
+        self.assertEqual(output.read_text(), "previous")
+        self.assertEqual(list(self.root.glob(".incident-*.tmp")), [])
 
     def test_output_parent_must_exist(self):
         result = self.invoke("--output", str(self.root / "missing" / "out.json"))

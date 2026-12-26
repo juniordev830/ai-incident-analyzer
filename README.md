@@ -18,7 +18,7 @@ flowchart TD
     B("CLI avançada e leitura<br/>incident_cli.py")
     C("Validação, baseline finito e incidentes<br/>incident_engine.py")
     D("Seleção de formato<br/>render em incident_cli.py")
-    E("Terminal ou arquivo solicitado<br/>JSON, resumo, Markdown ou SARIF")
+    E("Terminal ou escrita atômica validada<br/>JSON, resumo, Markdown ou SARIF")
     A -->|"alimenta"| B
     %% import-map:start
     MOD_0("Módulo local<br/>analyzer.py")
@@ -174,6 +174,15 @@ mensagem de erro da leitura. Para o comando avançado, a falha preserva o
 relatório anterior. Use um arquivo real em um diretório confiável: a
 verificação do descritor e o limite de leitura não garantem proteção contra
 alterações concorrentes do conteúdo ou de diretórios ancestrais.
+Na CLI avançada, `--output` aceita um caminho novo ou um arquivo regular
+existente sem múltiplos links físicos. Recusa links simbólicos, FIFOs,
+diretórios e outros destinos especiais sem substituí-los. Antes da troca
+atômica, o programa confere novamente a identidade e os metadados do destino;
+alterações concorrentes detectadas interrompem a gravação. Falhas de E/S
+na escrita ou limpeza geram diagnóstico genérico sem caminhos privados.
+Essa conferência não é atômica com a substituição: mantenha o diretório
+confiável e evite gravações simultâneas no mesmo relatório.
+
 O detector não substitui uma plataforma de observabilidade: distribuições
 multimodais, dados ausentes e mudanças de carga podem gerar falsos alertas.
 
