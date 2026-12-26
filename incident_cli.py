@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import gzip
 import json
 import os
 import sys
@@ -14,6 +13,7 @@ import tempfile
 from pathlib import Path
 from typing import Iterator, Mapping, Sequence
 
+from input_files import MAX_INPUT_BYTES, open_input
 from incident_engine import (
     AnalysisConfig,
     analyze_incidents,
@@ -22,7 +22,6 @@ from incident_engine import (
     render_summary,
 )
 
-MAX_INPUT_BYTES = 20 * 1024 * 1024
 MAX_JSONL_LINE_BYTES = 1_000_000
 
 
@@ -52,7 +51,7 @@ def parser() -> argparse.ArgumentParser:
 
 
 def read_csv(path: Path, *, source_lines: list[int] | None = None) -> Iterator[Mapping | None]:
-    with path.open("r", encoding="utf-8-sig", newline="") as stream:
+    with open_input(path, newline="") as stream:
         reader = csv.reader(stream, strict=True)
         columns = next(reader, None)
         if columns is None:
@@ -92,7 +91,7 @@ def reject_duplicate_json_fields(pairs: list[tuple[str, object]]) -> dict:
 
 
 def read_jsonl(path: Path) -> Iterator[Mapping]:
-    with path.open("r", encoding="utf-8-sig") as stream:
+    with open_input(path) as stream:
         for number, line in enumerate(stream, 1):
             if len(line.encode('utf-8')) > MAX_JSONL_LINE_BYTES:
                 yield None
@@ -182,10 +181,6 @@ def run(argv: list[str] | None = None) -> int:
             max_rows=args.max_rows,
         )
         config.validate()
-        if not args.input.is_file():
-            raise ValueError("input must be an existing regular file")
-        if args.input.stat().st_size > MAX_INPUT_BYTES:
-            raise ValueError("input exceeds the 20 MiB safety limit")
         source_lines = [] if args.format == "sarif" and args.input_format == "csv" else None
         rows = read_input(args.input, args.input_format, source_lines=source_lines)
         report = analyze_incidents(rows, config)
