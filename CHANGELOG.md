@@ -1,6 +1,7 @@
 # Histórico
 
 ## Não lançado
+- A leitura compartilhada rejeita entradas especiais, links simbólicos finais e UTF-8 inválido; o limite de 20 MiB vale também no comando legado e nos leitores CSV/JSONL, sem expor caminhos na mensagem de leitura.
 - O CSV avançado rejeita registros com largura divergente e cabeçalhos vazios; aspas estruturalmente inválidas encerram o processamento sem sobrescrever o relatório anterior.
 
 ## 0.1.0

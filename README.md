@@ -8,7 +8,8 @@ Detector estatístico de anomalias de latência a partir de CSV de logs (`servic
 
 <!-- mapa-arquitetura: referencia-2026-12-17 -->
 
-A [CLI avançada](incident_cli.py) analisa registros locais com métodos estatísticos, sem modelo treinado. O [comando original](analyzer.py) permanece independente.
+A [CLI avançada](incident_cli.py) analisa registros locais com métodos estatísticos, sem modelo treinado. O [comando original](analyzer.py) mantém seu detector
+próprio e compartilha com a CLI avançada a [leitura local limitada](input_files.py).
 
 ```mermaid
 flowchart TD
@@ -20,7 +21,11 @@ flowchart TD
     E("Terminal ou arquivo solicitado<br/>JSON, resumo, Markdown ou SARIF")
     A -->|"alimenta"| B
     %% import-map:start
+    MOD_0("Módulo local<br/>analyzer.py")
+    MOD_1("Módulo local<br/>input_files.py")
+    MOD_0 -->|"importa"| MOD_1
     B -->|"importa"| C
+    B -->|"importa"| MOD_1
     %% import-map:end
     C -->|"devolve análise para"| D
     D -->|"emite"| E
@@ -159,7 +164,16 @@ Linhas inválidas são contabilizadas como rejeitadas, mesmo com o filtro ativo.
 **Segurança:** processamento exclusivamente local e leitura dos arquivos
 fornecidos; não há conexão de rede, coleta remota, execução de comandos ou
 aprendizado de máquina. Os relatórios incluem nomes de serviços e métricas,
-portanto revise-os antes de publicar. Limites padrão: 20 MiB e 100 mil linhas.
+portanto revise-os antes de publicar. Os dois comandos limitam a entrada a
+20 MiB efetivamente lidos. O comando legado aceita até 100 mil registros; a
+CLI avançada usa esse padrão e permite configurar `--max-rows` até 1 milhão. Arquivos no limite de bytes são aceitos se forem válidos;
+arquivos maiores, ausentes, diretórios, FIFOs e links simbólicos no último
+componente são rejeitados com código 2. Dados UTF-8 inválidos também são
+rejeitados antes da análise, sem reproduzir caminhos ou bytes inválidos na
+mensagem de erro da leitura. Para o comando avançado, a falha preserva o
+relatório anterior. Use um arquivo real em um diretório confiável: a
+verificação do descritor e o limite de leitura não garantem proteção contra
+alterações concorrentes do conteúdo ou de diretórios ancestrais.
 O detector não substitui uma plataforma de observabilidade: distribuições
 multimodais, dados ausentes e mudanças de carga podem gerar falsos alertas.
 

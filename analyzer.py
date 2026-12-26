@@ -6,6 +6,7 @@ import json
 import math
 import statistics
 from pathlib import Path
+from input_files import open_input
 
 def analyze(rows: list[dict], threshold: float = 2.5, min_samples: int = 6) -> list[dict]:
     if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not math.isfinite(threshold) or threshold <= 0:
@@ -79,7 +80,7 @@ def main():
     if not 2 <= args.min_samples <= 10000:
         cli.error('min-samples must be between 2 and 10000')
     try:
-        with Path(args.csv_file).open(newline='',encoding='utf-8-sig') as file:
+        with open_input(Path(args.csv_file), newline='') as file:
             results=analyze(read_latency_csv(file), threshold=args.threshold, min_samples=args.min_samples)
     except (OSError, UnicodeError, csv.Error, ValueError) as error:
         cli.error(f'cannot read CSV: {error}')

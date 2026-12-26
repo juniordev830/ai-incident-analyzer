@@ -18,6 +18,12 @@ Os testes automatizados devem ser revisados junto do código. Caso não tenham s
 
 Tratar amostras únicas, desvio padrão zero, valores não finitos, limite exato do threshold e serviços com pouca observação.
 
+A fronteira de arquivos deve ser exercitada com dados fictícios:
+`python -m unittest discover -s tests -p test_input_files.py -v`.
+Verificar a aceitação de 20 MiB exatos, rejeição de 20 MiB + 1, FIFOs
+(em sistemas compatíveis), links simbólicos, caminho ausente e UTF-8 inválido
+nos dois comandos, sem revelar nome de arquivo ou substituir relatório válido.
+
 ## Próximo incremento fundamentado
 
 Adicionar janelas temporais e métricas de avaliação com amostras sintéticas antes de promover alertas como confiáveis.

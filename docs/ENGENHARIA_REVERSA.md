@@ -2,7 +2,7 @@
 
 ## Objetivo e fluxo
 
-Análise de padrões de latência por serviço. incident_cli.py adapta CSV e JSONL ao motor. incident_engine.py organiza eventos, rejeições e incidentes para o relatório.
+Análise de padrões de latência por serviço. incident_cli.py adapta CSV e JSONL ao motor. incident_engine.py organiza eventos, rejeições e incidentes para o relatório. input_files.py compartilha a leitura local limitada com o analisador legado, validando o descritor antes de carregar a entrada UTF-8.
 
 **Tecnologias identificadas** · Python.
 
@@ -12,6 +12,7 @@ Análise de padrões de latência por serviço. incident_cli.py adapta CSV e JSO
 
 | Caminho | Papel de leitura | Símbolos selecionados |
 | --- | --- | --- |
+| [input_files.py](../input_files.py) | Leitura local limitada | `open_input` |
 | [analyzer.py](../analyzer.py) | Implementação | `analyze`, `read_latency_csv`, `main` |
 | [incident_cli.py](../incident_cli.py) | Implementação | `parser`, `read_csv`, `reject_nonstandard_json_number`, `reject_duplicate_json_fields`, `read_jsonl`, `read_input`, `render`, `safe_write`, `run` |
 | [incident_engine.py](../incident_engine.py) | Implementação | `AnalysisConfig`, `AnalysisConfig.validate`, `Event`, `Rejection`, `Incident`, `AnalysisReport`, `AnalysisReport.as_dict`, `AnalysisReport.severity_counts`, `AnalysisReport.has_incidents` |
