@@ -9,7 +9,7 @@ Detector estatístico de anomalias de latência a partir de CSV de logs (`servic
 <!-- mapa-arquitetura: referencia-2026-12-17 -->
 
 A [CLI avançada](incident_cli.py) analisa registros locais com métodos estatísticos, sem modelo treinado. O [comando original](analyzer.py) mantém seu detector
-próprio e compartilha com a CLI avançada a [leitura local limitada](input_files.py).
+próprio e compartilha com a CLI avançada a [leitura local limitada e verificada antes e depois da leitura](input_files.py).
 
 ```mermaid
 flowchart TD
@@ -172,8 +172,11 @@ componente são rejeitados com código 2. Dados UTF-8 inválidos também são
 rejeitados antes da análise, sem reproduzir caminhos ou bytes inválidos na
 mensagem de erro da leitura. Para o comando avançado, a falha preserva o
 relatório anterior. Use um arquivo real em um diretório confiável: a
-verificação do descritor e o limite de leitura não garantem proteção contra
-alterações concorrentes do conteúdo ou de diretórios ancestrais.
+leitura compara identidade, tamanho e horários do descritor e do caminho
+quando disponíveis; mudanças detectadas abortam a análise sem produzir
+um relatório parcial. Essas verificações não são uma trava de arquivo: não
+garantem detectar todas as alterações concorrentes, especialmente se os
+metadados não mudarem, nem a integridade de diretórios ancestrais.
 Na CLI avançada, `--output` aceita um caminho novo ou um arquivo regular
 existente sem múltiplos links físicos. Recusa links simbólicos, FIFOs,
 diretórios e outros destinos especiais sem substituí-los. Antes da troca

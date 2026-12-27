@@ -33,10 +33,28 @@ def open_input(path: Path, *, newline: str | None = None) -> io.StringIO:
             if opened.st_size > MAX_INPUT_BYTES:
                 raise ValueError(size_error)
             data = stream.read(MAX_INPUT_BYTES + 1)
+            if len(data) > MAX_INPUT_BYTES:
+                raise ValueError(size_error)
+            finished = os.fstat(stream.fileno())
+            current = path.lstat()
+            # Compare the same descriptor's metadata before/after reading.
+            # Path stat and descriptor ctime can have different semantics on
+            # Windows, so compare their identity, size and mtime separately.
+            if (
+                (initial.st_size, initial.st_mtime_ns)
+                != (opened.st_size, opened.st_mtime_ns)
+                or (opened.st_size, opened.st_mtime_ns, opened.st_ctime_ns)
+                != (finished.st_size, finished.st_mtime_ns, finished.st_ctime_ns)
+                or not stat.S_ISREG(current.st_mode)
+                or (finished.st_ino and current.st_ino
+                    and not os.path.samestat(finished, current))
+                or (finished.st_size, finished.st_mtime_ns)
+                != (current.st_size, current.st_mtime_ns)
+                or len(data) != finished.st_size
+            ):
+                raise ValueError("input changed while reading")
     except OSError as exc:
         raise ValueError(invalid_file) from exc
-    if len(data) > MAX_INPUT_BYTES:
-        raise ValueError(size_error)
     try:
         return io.StringIO(data.decode("utf-8-sig"), newline=newline)
     except UnicodeDecodeError as exc:
