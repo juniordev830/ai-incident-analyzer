@@ -17,8 +17,8 @@ flowchart TD
     A("Latências em CSV ou JSONL<br/>examples/latencies.csv")
     B("CLI avançada e leitura<br/>incident_cli.py")
     C("Validação, baseline finito e incidentes<br/>incident_engine.py")
-    D("Seleção de formato<br/>render em incident_cli.py")
-    E("Terminal ou escrita atômica validada<br/>JSON, resumo, Markdown ou SARIF")
+    D("Seleção de formato, contagens agregadas e células Markdown literais<br/>incident_cli.py e incident_engine.py")
+    E("Terminal ou publicação de relatório validada<br/>JSON, JSON agregado, resumo, Markdown ou SARIF")
     A -->|"alimenta"| B
     %% import-map:start
     MOD_0("Módulo local<br/>analyzer.py")
@@ -125,11 +125,21 @@ utilize `incident_cli.py`, sem dependências externas:
 ```bash
 python incident_cli.py examples/latencies.csv --method mad --min-samples 5
 python incident_cli.py examples/latencies.csv --method iqr --format summary
+python incident_cli.py examples/latencies.csv --format aggregate-json
+python incident_cli.py examples/latencies.csv --format coverage-json
+python incident_cli.py examples/latencies.csv --format ordering-json
 python incident_cli.py examples/latencies.csv --method zscore --format markdown
 python incident_cli.py examples/latencies.csv --format sarif --output report.sarif
 python incident_cli.py examples/latencies.csv --fail-on critical
 python incident_cli.py events.jsonl --input-format jsonl --cooldown-seconds 60
 ```
+
+O formato optativo `aggregate-json` mostra apenas contagens de entradas, aceitas, filtradas, rejeitadas por motivo e incidentes por severidade, supressões e quantidade de serviços. Omite configuração, nomes de serviços, linhas, latências, IDs e timestamps individuais. Mantém filtros, validação, códigos de saída e gravação segura; não altera a entrada. Contagens de grupos pequenos ainda podem permitir inferências: não garante anonimização.
+
+Use `coverage-json` para distinguir ausência de incidentes de falta de amostras prévias. O relatório separa linhas aceitas em aquecimento (até `--min-samples` por serviço) e avaliadas (incluindo ocorrências suprimidas pelo cooldown), e conta serviços com e sem avaliação. Também informa linhas filtradas/rejeitadas, sem revelar nomes, identificadores ou latências. Os filtros e a política de saída `--fail-on` continuam vigentes; a cobertura mede observações avaliadas, não precisão nem cobertura de testes. Não é garantia de anonimato.
+
+O formato `ordering-json` diagnostica a cobertura temporal: conta linhas aceitas com e sem timestamp válido e separa serviços e linhas que usam ordem cronológica daqueles que usam a ordem de entrada. Um único timestamp ausente faz todo o serviço usar a ordem de entrada. Não expõe timestamps, nomes nem detalhes individuais. Mantém validação, filtros e `--fail-on`; não certifica a ordem real dos eventos nem garante anonimização.
+
 
 O SARIF aponta para a primeira linha física de cada registro CSV, mesmo quando o arquivo tem linhas vazias ou campos entre aspas que ocupam várias linhas. O número do registro no JSON continua independente da formatação do CSV.
 
@@ -183,8 +193,12 @@ diretórios e outros destinos especiais sem substituí-los. Antes da troca
 atômica, o programa confere novamente a identidade e os metadados do destino;
 alterações concorrentes detectadas interrompem a gravação. Falhas de E/S
 na escrita ou limpeza geram diagnóstico genérico sem caminhos privados.
-Essa conferência não é atômica com a substituição: mantenha o diretório
-confiável e evite gravações simultâneas no mesmo relatório.
+Para caminhos inicialmente ausentes, a publicação usa um link físico exclusivo
+no mesmo diretório: se outro escritor criar o destino após a conferência, ele
+é preservado e a operação falha. O sistema de arquivos deve aceitar links
+físicos. Para arquivos existentes, a conferência não é atômica com a
+substituição: mantenha o diretório confiável e evite gravações simultâneas
+no mesmo relatório.
 
 O detector não substitui uma plataforma de observabilidade: distribuições
 multimodais, dados ausentes e mudanças de carga podem gerar falsos alertas.
@@ -209,8 +223,11 @@ Medianas de latências não negativas são calculadas por interpolação sem som
 dois valores extremos. Escores que ultrapassam o intervalo finito retornam
 erro (código 2), preservando o relatório anterior. JSON e SARIF não permitem
 NaN ou infinito. Controles C0/C1 e Unicode incompleto são rejeitados em nomes
-e identificadores. As saídas ainda podem identificar serviços, e Markdown não
-é uma garantia de sanitização HTML: use diretórios e renderizadores confiáveis.
+e identificadores. As saídas ainda podem identificar serviços. O relatório Markdown apresenta
+os nomes como texto literal nas duas tabelas: pontuação ASCII é codificada
+(e o separador de colunas é escapado), evitando interpretá-la como links,
+HTML ou formatação. O JSON mantém os nomes originais. Isso não é uma garantia
+geral de sanitização HTML: use diretórios e renderizadores confiáveis.
 
 ```bash
 python tools/package_source.py
