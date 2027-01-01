@@ -28,7 +28,9 @@ A escrita de relatório é testada em `test_incident_cli.py`, com
 destinos especiais e aliases físicos, erros de E/S simulados e alteração
 concorrente detectada. Verifique que o relatório anterior não seja
 substituído nestes casos e que temporários sejam removidos. A verificação
-não garante exclusão mútua entre escritores.
+não garante exclusão mútua entre escritores. Para um destino inicialmente
+ausente, simule uma criação concorrente após a última conferência: a
+publicação exclusiva deve preservar o novo arquivo e limpar o temporário.
 
 ## Próximo incremento fundamentado
 
@@ -40,3 +42,15 @@ Adicionar janelas temporais e métricas de avaliação com amostras sintéticas 
 - [ ] Foi criada evidência de teste ou procedimento reproduzível.
 - [ ] Nenhuma credencial ou dado pessoal foi versionado.
 - [ ] O PR identifica claramente o que mudou e o que ainda falta.
+
+### Cobertura da avaliação
+
+`python incident_cli.py examples/latencies.csv --format coverage-json` separa
+as linhas aceitas entre aquecimento e avaliação. A primeira observação
+avaliável de um serviço vem *depois* de `--min-samples` observações aceitas;
+linhas inválidas/filtradas não contam. Um resultado de zero incidentes não
+significa que todas as linhas foram avaliadas. O formato não imprime os
+serviços, parâmetros ou latências individuais e mantém a política de
+`--fail-on`; agregados podem ser sensíveis.
+
+O diagnóstico `--format ordering-json` permite conferir se os serviços foram ordenados cronologicamente ou pela ordem de entrada, sem publicar nomes ou timestamps. As contagens devem reconciliar com as linhas aceitas; filtros, validação estrita e política de saída permanecem ativos.

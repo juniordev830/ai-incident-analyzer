@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from incident_cli import read_csv, read_jsonl, safe_write
+from incident_cli import output_snapshot, read_csv, read_jsonl, safe_write
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "incident_cli.py"
@@ -86,6 +86,115 @@ class IncidentCliTests(unittest.TestCase):
         )
         self.assert_invalid_utc_timestamp("--input-format", "jsonl")
 
+    def test_aggregate_json_omits_identifiers_and_preserves_exit_policy(self):
+        self.input.write_text(sample_csv().replace("api,", "private-service,"), encoding="utf-8")
+        before = self.input.read_bytes()
+        result = self.invoke("--format", "aggregate-json", "--service", "private-service",
+                             "--fail-on", "critical")
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {
+            "schema_version": 1, "input_rows": 7, "accepted_rows": 7,
+            "filtered_rows": 0, "rejected_rows": 0, "rejection_reasons": {},
+            "severity_counts": {"critical": 1, "warning": 0},
+            "suppressed_incidents": 0, "service_count": 1,
+        })
+        self.assertNotIn("private-service", result.stdout)
+        self.assertEqual(self.input.read_bytes(), before)
+
+    def test_aggregate_json_preserves_rejected_filtered_and_empty_counts(self):
+        self.input.write_text("service,latency_ms\na,100\nb,200\na,invalid\n",
+                              encoding="utf-8")
+        result = self.invoke("--format", "aggregate-json", "--service", "absent")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual((report["input_rows"], report["accepted_rows"],
+                          report["filtered_rows"], report["rejected_rows"]), (3, 0, 2, 1))
+        self.assertEqual(report["service_count"], 0)
+        self.assertEqual(report["rejection_reasons"], {"invalid_latency": 1})
+        strict = self.invoke("--format", "aggregate-json", "--service", "absent", "--strict")
+        self.assertEqual(strict.returncode, 2)
+        self.assertEqual(strict.stdout, "")
+
+    def test_coverage_json_distinguishes_warmup_and_evaluated_rows(self):
+        self.input.write_text(
+            sample_csv().replace("api,", "synthetic-private,")
+            + "other,100\nother,100\nfiltered,5\nother,invalid\n",
+            encoding="utf-8",
+        )
+        before = self.input.read_bytes()
+        result = self.invoke("--format", "coverage-json", "--min-samples", "5",
+                             "--service", "synthetic-private", "--service", "other",
+                             "--fail-on", "critical")
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {
+            "schema_version": 1, "input_rows": 11, "accepted_rows": 9,
+            "filtered_rows": 1, "rejected_rows": 1, "warmup_rows": 7,
+            "evaluated_rows": 2, "services_evaluated": 1,
+            "services_without_evaluation": 1,
+        })
+        self.assertNotIn("synthetic-private", result.stdout)
+        self.assertNotIn("other", result.stdout)
+        self.assertEqual(self.input.read_bytes(), before)
+        strict = self.invoke("--format", "coverage-json", "--strict")
+        self.assertEqual(strict.returncode, 2)
+        self.assertEqual(strict.stdout, "")
+
+    def test_coverage_json_handles_exact_boundary_and_empty_selection(self):
+        for rows, expected in [(5, (5, 0, 0, 1)), (6, (5, 1, 1, 0))]:
+            with self.subTest(rows=rows):
+                self.input.write_text(sample_csv([100] * rows), encoding="utf-8")
+                result = self.invoke("--format", "coverage-json")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                report = json.loads(result.stdout)
+                self.assertEqual(tuple(report[key] for key in (
+                    "warmup_rows", "evaluated_rows", "services_evaluated",
+                    "services_without_evaluation")), expected)
+        result = self.invoke("--format", "coverage-json", "--service", "absent")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["evaluated_rows"], 0)
+        self.assertEqual(json.loads(result.stdout)["services_without_evaluation"], 0)
+
+    def test_ordering_json_counts_timestamp_coverage_without_details(self):
+        self.input.write_text(
+            "service,latency_ms,timestamp\n"
+            "synthetic-a,100,2026-01-02T00:00:00Z\n"
+            "synthetic-a,100,2026-01-01T00:00:00Z\n"
+            "synthetic-b,200,2026-01-01T00:00:00Z\n"
+            "synthetic-b,200,\n"
+            "synthetic-c,5,\n"
+            "filtered,10,\n"
+            "synthetic-a,invalid,\n", encoding="utf-8")
+        before = self.input.read_bytes()
+        result = self.invoke("--format", "ordering-json", "--service", "synthetic-a",
+                             "--service", "synthetic-b", "--service", "synthetic-c")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {
+            "schema_version": 1, "input_rows": 7, "accepted_rows": 5,
+            "filtered_rows": 1, "rejected_rows": 1, "timestamped_rows": 3,
+            "untimestamped_rows": 2, "chronological_services": 1,
+            "input_order_services": 2, "chronological_rows": 2,
+            "input_order_rows": 3,
+        })
+        self.assertNotIn("synthetic", result.stdout)
+        self.assertNotIn("2026-", result.stdout)
+        self.assertEqual(self.input.read_bytes(), before)
+        strict = self.invoke("--format", "ordering-json", "--strict")
+        self.assertEqual(strict.returncode, 2)
+        self.assertEqual(strict.stdout, "")
+
+    def test_ordering_json_empty_and_preserves_gate(self):
+        result = self.invoke("--format", "ordering-json", "--fail-on", "critical")
+        self.assertEqual(result.returncode, 3, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["input_order_rows"], 7)
+        self.assertEqual(report["timestamped_rows"], 0)
+        result = self.invoke("--format", "ordering-json", "--service", "absent")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["accepted_rows"], 0)
+        self.assertEqual(report["chronological_services"], 0)
+        self.assertEqual(report["input_order_services"], 0)
+
     def test_summary_format_is_human_readable(self):
         result = self.invoke("--format", "summary")
         self.assertEqual(result.returncode, 0)
@@ -120,6 +229,26 @@ class IncidentCliTests(unittest.TestCase):
 
         result = self.invoke()
         self.assertEqual(json.loads(result.stdout)["filtered_rows"], 0)
+
+    def test_markdown_service_is_literal_text_in_both_tables(self):
+        name = r"<b>demo</b> [site](https://example.invalid) \| **status** &amp;"
+        self.input.write_text(
+            "".join(json.dumps({"service": name, "latency_ms": value}) + "\n"
+                    for value in [100] * 6 + [1000]),
+            encoding="utf-8",
+        )
+        arguments = ("--input-format", "jsonl")
+        report = self.invoke(*arguments, "--format", "markdown")
+        self.assertEqual(report.returncode, 0, report.stderr)
+        literal = (r"&#60;b&#62;demo&#60;&#47;b&#62; "
+                   r"&#91;site&#93;&#40;https&#58;&#47;&#47;example&#46;invalid&#41; "
+                   r"&#92;\| &#42;&#42;status&#42;&#42; &#38;amp&#59;")
+        self.assertEqual(report.stdout.count(literal), 2)
+        self.assertNotIn("<b>", report.stdout)
+        self.assertNotIn("https://", report.stdout)
+        structured = self.invoke(*arguments)
+        self.assertEqual(structured.returncode, 0, structured.stderr)
+        self.assertEqual(json.loads(structured.stdout)["incidents"][0]["service"], name)
 
     def test_markdown_format_has_tables(self):
         result = self.invoke("--format", "markdown")
@@ -421,6 +550,25 @@ class IncidentCliTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "output changed"):
                 safe_write(output, "replacement", self.input)
         self.assertEqual(output.read_text(), "newer report")
+        self.assertEqual(list(self.root.glob(".incident-*.tmp")), [])
+
+    @unittest.skipUnless(hasattr(os, "link"), "hard links unavailable")
+    def test_new_output_preserves_concurrent_creation_after_snapshot(self):
+        output = self.root / "report.json"
+        calls = 0
+
+        def concurrent_creation(path):
+            nonlocal calls
+            result = output_snapshot(path)
+            calls += 1
+            if calls == 2:
+                output.write_text("concurrent report", encoding="utf-8")
+            return result
+
+        with patch("incident_cli.output_snapshot", side_effect=concurrent_creation):
+            with self.assertRaisesRegex(ValueError, "output changed"):
+                safe_write(output, "replacement", self.input)
+        self.assertEqual(output.read_text(), "concurrent report")
         self.assertEqual(list(self.root.glob(".incident-*.tmp")), [])
 
     def test_output_error_omits_private_path_and_preserves_report(self):

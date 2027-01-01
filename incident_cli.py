@@ -42,7 +42,7 @@ def parser() -> argparse.ArgumentParser:
                          help="include only this service; repeatable")
     command.add_argument("--strict", action="store_true",
                          help="fail on invalid rows instead of reporting them")
-    command.add_argument("--format", choices=("json", "summary", "markdown", "sarif"),
+    command.add_argument("--format", choices=("json", "aggregate-json", "coverage-json", "ordering-json", "summary", "markdown", "sarif"),
                          default="json")
     command.add_argument("--output", type=Path,
                          help="write output atomically instead of stdout")
@@ -129,6 +129,12 @@ def render(
 ) -> str:
     if output_format == "json":
         return json.dumps(report.as_dict(), indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    if output_format == "aggregate-json":
+        return json.dumps(report.aggregate_dict(), indent=2, allow_nan=False) + "\n"
+    if output_format == "coverage-json":
+        return json.dumps(report.coverage_dict(), indent=2, allow_nan=False) + "\n"
+    if output_format == "ordering-json":
+        return json.dumps(report.ordering_dict(), indent=2, allow_nan=False) + "\n"
     if output_format == "summary":
         return render_summary(report)
     if output_format == "markdown":
@@ -175,8 +181,16 @@ def safe_write(destination: Path, content: str, input_path: Path) -> None:
             os.fsync(stream.fileno())
         if output_snapshot(destination) != original:
             raise ValueError("output changed during report preparation")
-        temporary.replace(destination)
-        temporary = None
+        if original is None:
+            # Publish new reports only if the destination is still absent.
+            # The preceding snapshot is not atomic with replacement.
+            try:
+                os.link(temporary, destination)
+            except FileExistsError as exc:
+                raise ValueError("output changed during report preparation") from exc
+        else:
+            temporary.replace(destination)
+            temporary = None
     except OSError as exc:
         raise ValueError("unable to write output report") from exc
     finally:

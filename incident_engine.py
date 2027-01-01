@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from math import ceil, floor, isfinite
 from statistics import mean, pstdev
+from string import punctuation
 from typing import Iterable, Mapping, Sequence
 
 
@@ -93,6 +94,9 @@ class AnalysisReport:
     services: dict[str, dict] = field(default_factory=dict)
     input_rows: int = 0
     filtered_rows: int = 0
+    timestamped_rows: int = 0
+    chronological_services: int = 0
+    chronological_rows: int = 0
 
     def as_dict(self) -> dict:
         return {
@@ -109,6 +113,55 @@ class AnalysisReport:
             "suppressed_incidents": self.suppressed,
             "incidents": [asdict(item) for item in self.incidents],
             "services": self.services,
+        }
+
+    def aggregate_dict(self) -> dict:
+        """Report counts without service names, row numbers or event details."""
+        return {
+            "schema_version": 1,
+            "input_rows": self.input_rows,
+            "accepted_rows": self.accepted,
+            "filtered_rows": self.filtered_rows,
+            "rejected_rows": len(self.rejected),
+            "rejection_reasons": dict(sorted(Counter(
+                item.reason for item in self.rejected).items())),
+            "severity_counts": self.severity_counts(),
+            "suppressed_incidents": self.suppressed,
+            "service_count": len(self.services),
+        }
+
+    def coverage_dict(self) -> dict:
+        """Count observations with enough prior samples, not detected incidents."""
+        warmup = sum(min(stats["samples"], self.config.min_samples)
+                     for stats in self.services.values())
+        evaluated_services = sum(stats["samples"] > self.config.min_samples
+                                 for stats in self.services.values())
+        return {
+            "schema_version": 1,
+            "input_rows": self.input_rows,
+            "accepted_rows": self.accepted,
+            "filtered_rows": self.filtered_rows,
+            "rejected_rows": len(self.rejected),
+            "warmup_rows": warmup,
+            "evaluated_rows": self.accepted - warmup,
+            "services_evaluated": evaluated_services,
+            "services_without_evaluation": len(self.services) - evaluated_services,
+        }
+
+    def ordering_dict(self) -> dict:
+        """Describe ordering coverage without individual timestamps or service names."""
+        return {
+            "schema_version": 1,
+            "input_rows": self.input_rows,
+            "accepted_rows": self.accepted,
+            "filtered_rows": self.filtered_rows,
+            "rejected_rows": len(self.rejected),
+            "timestamped_rows": self.timestamped_rows,
+            "untimestamped_rows": self.accepted - self.timestamped_rows,
+            "chronological_services": self.chronological_services,
+            "input_order_services": len(self.services) - self.chronological_services,
+            "chronological_rows": self.chronological_rows,
+            "input_order_rows": self.accepted - self.chronological_rows,
         }
 
     def severity_counts(self) -> dict[str, int]:
@@ -279,11 +332,14 @@ def analyze_incidents(rows: Iterable[Mapping], config: AnalysisConfig | None = N
             report.filtered_rows += 1
             continue
         report.accepted += 1
+        report.timestamped_rows += int(event.timestamp is not None)
         grouped[event.service].append(event)
 
     for service in sorted(grouped):
         events = grouped[service]
         if all(event.timestamp is not None for event in events):
+            report.chronological_services += 1
+            report.chronological_rows += len(events)
             events = sorted(events, key=lambda event: (event.timestamp, event.row))
         history: deque[float] = deque(maxlen=config.window_size)
         last_emitted: datetime | None = None
@@ -348,6 +404,16 @@ def render_summary(report: AnalysisReport) -> str:
     return "\n".join(lines) + "\n"
 
 
+def markdown_service_cell(name: str) -> str:
+    """Represent literal service text rather than Markdown or inline HTML."""
+    # Entities are parsed as literal text by CommonMark/GFM; encoding the
+    # backslash also prevents source text from escaping the table delimiter.
+    return name.translate({
+        ord(char): r"\|" if char == "|" else f"&#{ord(char)};"
+        for char in punctuation
+    })
+
+
 def render_markdown(report: AnalysisReport) -> str:
     counts = report.severity_counts()
     lines = [
@@ -362,7 +428,7 @@ def render_markdown(report: AnalysisReport) -> str:
         "| --- | ---: | ---: | ---: |",
     ]
     for name, stats in sorted(report.services.items()):
-        safe_name = name.replace("|", r"\|").replace("\n", " ")
+        safe_name = markdown_service_cell(name)
         lines.append(
             f"| {safe_name} | {stats['samples']} | {stats['p95_ms']:.3f} | {stats['incidents']} |"
         )
@@ -372,7 +438,7 @@ def render_markdown(report: AnalysisReport) -> str:
         "| --- | --- | ---: | ---: | ---: |",
     ]
     for incident in report.incidents:
-        safe_name = incident.service.replace("|", r"\|").replace("\n", " ")
+        safe_name = markdown_service_cell(incident.service)
         lines.append(
             f"| {incident.severity} | {safe_name} | {incident.row} | "
             f"{incident.latency_ms:.3f} | {incident.score:.3f} |"
